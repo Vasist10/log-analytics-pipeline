@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Analytics Pipeline · Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --surface2:  #21262d;
+    --border:    #30363d;
+    --text:      #e6edf3;
+    --muted:     #8b949e;
+    --green:     #3fb950;
+    --yellow:    #d29922;
+    --red:       #f85149;
+    --blue:      #58a6ff;
+    --purple:    #bc8cff;
+    --mono:      'IBM Plex Mono', monospace;
+    --sans:      'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; min-height: 100vh; }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(13,17,23,0.92);
+    backdrop-filter: blur(8px);
+  }
+  .logo { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--blue); letter-spacing: 0.05em; }
+  .logo span { color: var(--muted); font-weight: 400; }
+  .run-badge {
+    font-family: var(--mono); font-size: 11px;
+    background: var(--surface2); border: 1px solid var(--border);
+    padding: 4px 12px; border-radius: 4px; color: var(--muted);
+  }
+  .status-dot { display: inline-block; width: 7px; height: 7px; background: var(--green); border-radius: 50%; margin-right: 6px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ── Layout ── */
+  main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+  .section-label { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+  /* ── KPI Cards ── */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 32px; }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px;
+    position: relative; overflow: hidden;
+  }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent, var(--blue));
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
+  .kpi-value { font-family: var(--mono); font-size: 28px; font-weight: 600; line-height: 1; margin-bottom: 6px; }
+  .kpi-sub { font-size: 11px; color: var(--muted); }
+  .kpi-good { color: var(--green); --accent: var(--green); }
+  .kpi-warn { color: var(--yellow); --accent: var(--yellow); }
+  .kpi-err  { color: var(--red);   --accent: var(--red);   }
+  .kpi-info { color: var(--blue);  --accent: var(--blue);  }
+
+  /* ── Two-column grid ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 32px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .panel-title { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 16px; letter-spacing: 0.03em; }
+
+  /* ── DQ Table ── */
+  .dq-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .dq-table th { color: var(--muted); font-weight: 500; text-align: left; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 10px; letter-spacing: 0.08em; }
+  .dq-table td { padding: 8px 0; border-bottom: 1px solid rgba(48,54,61,0.4); }
+  .dq-table tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px; font-weight: 600; }
+  .badge-pass { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge-fail { background: rgba(248,81,73,0.15); color: var(--red); }
+
+  /* ── Bar chart ── */
+  .bar-item { display: flex; align-items: center; margin-bottom: 10px; gap: 10px; }
+  .bar-label { width: 160px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+  .bar-val { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 48px; text-align: right; }
+
+  /* ── Layer flow diagram ── */
+  .layer-flow { display: flex; align-items: center; gap: 0; margin-bottom: 32px; }
+  .layer-box {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px;
+  }
+  .layer-box .layer-name { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+  .layer-box .layer-count { font-family: var(--mono); font-size: 24px; font-weight: 600; margin: 4px 0; }
+  .layer-box .layer-desc { font-size: 11px; color: var(--muted); }
+  .layer-arrow { padding: 0 12px; color: var(--border); font-size: 20px; flex-shrink: 0; }
+
+  /* ── Service health ── */
+  .svc-row { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(48,54,61,0.4); gap: 12px; }
+  .svc-row:last-child { border-bottom: none; }
+  .svc-name { font-family: var(--mono); font-size: 12px; flex: 1; }
+  .svc-metric { font-family: var(--mono); font-size: 12px; width: 70px; text-align: right; }
+  .svc-bar-wrap { width: 80px; }
+  .error-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Footer ── */
+  footer { text-align: center; padding: 24px; color: var(--muted); font-family: var(--mono); font-size: 11px; border-top: 1px solid var(--border); margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">log-analytics<span>/</span>pipeline</div>
+  <div class="run-badge"><span class="status-dot"></span>run_20240315_103000 · SUCCESS</div>
+</header>
+
+<main>
+
+  <!-- KPI Strip -->
+  <div class="section-label" style="margin-bottom:16px">Pipeline Run Overview</div>
+  <div class="kpi-grid" style="margin-bottom:32px">
+    <div class="kpi-card">
+      <div class="kpi-label">Raw Records</div>
+      <div class="kpi-value kpi-info">10,247</div>
+      <div class="kpi-sub">Ingested from S3 / DBFS</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">After Silver (dedup)</div>
+      <div class="kpi-value kpi-good">9,981</div>
+      <div class="kpi-sub">266 duplicates removed (2.6%)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">DQ Score · Bronze</div>
+      <div class="kpi-value kpi-good">97.4%</div>
+      <div class="kpi-sub">6/6 checks passed</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Error Rate</div>
+      <div class="kpi-value kpi-warn">4.8%</div>
+      <div class="kpi-sub">ERROR + CRITICAL logs</div>
+    </div>
+  </div>
+
+  <!-- Layer Flow -->
+  <div class="section-label">Data Layer Flow</div>
+  <div class="layer-flow">
+    <div class="layer-box">
+      <div class="layer-name">Raw</div>
+      <div class="layer-count" style="color:var(--muted)">10,247</div>
+      <div class="layer-desc">CSV · S3 / DBFS</div>
+    </div>
+    <div class="layer-arrow">→</div>
+    <div class="layer-box">
+      <div class="layer-name">Bronze</div>
+      <div class="layer-count" style="color:var(--blue)">10,247</div>
+      <div class="layer-desc">Typed · Partitioned · Audited</div>
+    </div>
+    <div class="layer-arrow">→</div>
+    <div class="layer-box">
+      <div class="layer-name">Silver</div>
+      <div class="layer-count" style="color:var(--green)">9,981</div>
+      <div class="layer-desc">Deduped · Enriched · Flagged</div>
+    </div>
+    <div class="layer-arrow">→</div>
+    <div class="layer-box">
+      <div class="layer-name">Gold</div>
+      <div class="layer-count" style="color:var(--purple)">5 tables</div>
+      <div class="layer-desc">KPIs · SLA · Health</div>
+    </div>
+  </div>
+
+  <div class="two-col">
+
+    <!-- DQ Checks -->
+    <div class="panel">
+      <div class="panel-title">Data Quality Checks — Bronze Layer</div>
+      <table class="dq-table">
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Actual</th>
+            <th>Threshold</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>null_event_timestamp</td><td>99.8%</td><td>99.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+          <tr><td>null_service_name</td><td>99.6%</td><td>98.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+          <tr><td>null_log_level</td><td>99.1%</td><td>97.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+          <tr><td>null_host</td><td>98.2%</td><td>95.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+          <tr><td>valid_log_level</td><td>97.9%</td><td>95.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+          <tr><td>null_request_id</td><td>97.1%</td><td>90.0%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Service Error Rates -->
+    <div class="panel">
+      <div class="panel-title">Error Rate by Service (Last 24h)</div>
+      <div class="bar-item">
+        <div class="bar-label">payment-service</div>
+        <div class="bar-track"><div class="bar-fill" style="width:68%;background:var(--red)"></div></div>
+        <div class="bar-val">6.8%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">auth-service</div>
+        <div class="bar-track"><div class="bar-fill" style="width:52%;background:var(--yellow)"></div></div>
+        <div class="bar-val">5.2%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">api-gateway</div>
+        <div class="bar-track"><div class="bar-fill" style="width:38%;background:var(--yellow)"></div></div>
+        <div class="bar-val">3.8%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">user-service</div>
+        <div class="bar-track"><div class="bar-fill" style="width:21%;background:var(--green)"></div></div>
+        <div class="bar-val">2.1%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">inventory-service</div>
+        <div class="bar-track"><div class="bar-fill" style="width:14%;background:var(--green)"></div></div>
+        <div class="bar-val">1.4%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">notification-service</div>
+        <div class="bar-track"><div class="bar-fill" style="width:9%;background:var(--green)"></div></div>
+        <div class="bar-val">0.9%</div>
+      </div>
+    </div>
+
+    <!-- Latency SLA -->
+    <div class="panel">
+      <div class="panel-title">SLA Compliance — Latency Buckets</div>
+      <div class="bar-item">
+        <div class="bar-label">Fast (&lt;500ms)</div>
+        <div class="bar-track"><div class="bar-fill" style="width:61%;background:var(--green)"></div></div>
+        <div class="bar-val">61.2%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">Normal (500ms–2s)</div>
+        <div class="bar-track"><div class="bar-fill" style="width:24%;background:var(--blue)"></div></div>
+        <div class="bar-val">24.3%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">Slow (2s–5s)</div>
+        <div class="bar-track"><div class="bar-fill" style="width:10%;background:var(--yellow)"></div></div>
+        <div class="bar-val">10.1%</div>
+      </div>
+      <div class="bar-item">
+        <div class="bar-label">Critical (&gt;5s)</div>
+        <div class="bar-track"><div class="bar-fill" style="width:4%;background:var(--red)"></div></div>
+        <div class="bar-val">4.4%</div>
+      </div>
+    </div>
+
+    <!-- Top Slow Services -->
+    <div class="panel">
+      <div class="panel-title">p95 Latency — Top Services</div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--red)"></div>
+        <div class="svc-name">payment-service</div>
+        <div class="svc-metric" style="color:var(--red)">6,842 ms</div>
+      </div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--red)"></div>
+        <div class="svc-name">recommendation-engine</div>
+        <div class="svc-metric" style="color:var(--red)">5,210 ms</div>
+      </div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--yellow)"></div>
+        <div class="svc-name">search-service</div>
+        <div class="svc-metric" style="color:var(--yellow)">2,890 ms</div>
+      </div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--yellow)"></div>
+        <div class="svc-name">data-ingestion-worker</div>
+        <div class="svc-metric" style="color:var(--yellow)">2,140 ms</div>
+      </div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--green)"></div>
+        <div class="svc-name">api-gateway</div>
+        <div class="svc-metric" style="color:var(--green)">890 ms</div>
+      </div>
+      <div class="svc-row">
+        <div class="error-dot" style="background:var(--green)"></div>
+        <div class="svc-name">auth-service</div>
+        <div class="svc-metric" style="color:var(--green)">420 ms</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Gold Tables -->
+  <div class="section-label">Gold Layer — Output Tables</div>
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">service_health_hourly</div>
+      <div class="kpi-value kpi-info" style="font-size:20px">1,512 rows</div>
+      <div class="kpi-sub">p50/p95/p99 · error rate</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">error_summary_daily</div>
+      <div class="kpi-value kpi-err" style="font-size:20px">234 rows</div>
+      <div class="kpi-sub">Error breakdown by svc + region</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">traffic_volume_hourly</div>
+      <div class="kpi-value kpi-info" style="font-size:20px">756 rows</div>
+      <div class="kpi-sub">MB transferred · unique users</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">sla_compliance_daily</div>
+      <div class="kpi-value kpi-good" style="font-size:20px">108 rows</div>
+      <div class="kpi-sub">% per latency bucket per svc</div>
+    </div>
+  </div>
+
+</main>
+
+<footer>log-analytics-pipeline · Bronze / Silver / Gold · PySpark 3.5 · Databricks / EMR / Synapse compatible</footer>
+
+</body>
+</html>
